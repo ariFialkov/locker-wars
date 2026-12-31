@@ -315,8 +315,24 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--orange); ou
 .mstats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 8px; }
 .mstat span { display: block; font-size: 11px; }
 .mstat b { font: 800 20px/1 var(--display); font-variant-numeric: tabular-nums; margin-top: 3px; display: block; }
+/* how to play */
+.help .card { padding: 20px 22px; }
+.help h1 { margin: 0; }
+.help .goal { margin: 4px 0 14px; color: var(--brass); font-size: 16px; }
+.help ol { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; gap: 12px; }
+.help li { counter-increment: step; display: grid; grid-template-columns: 28px 1fr; column-gap: 12px; }
+.help li::before { content: counter(step); grid-row: span 2; width: 28px; height: 28px; background: var(--orange); color: var(--ink); font: 700 17px/28px var(--display); text-align: center; clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px); }
+.help li b { font: 700 17px/28px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+.help li p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--text); }
+.help em { font-style: normal; color: var(--brass); }
+.help kbd { display: inline-block; min-width: 17px; margin: 0 1px; padding: 0 3px; border: 1px solid rgba(255,255,255,.25); border-bottom-width: 2px; border-radius: 3px; font: 600 11px/16px var(--display); text-align: center; }
+.help .on-touch { display: none; }
+@media (pointer: coarse) { .help .on-touch { display: inline; } .help .on-keys { display: none; } }
+.help .fine { margin: 14px 0; padding-top: 12px; border-top: 1px solid var(--edge); font-size: 13px; line-height: 1.45; color: var(--muted); }
+.help .got-it { width: 100%; }
 .menu-foot { grid-area: foot; display: flex; justify-content: flex-end; align-items: flex-end; gap: 6px; }
 .menu-foot .tiny { align-self: center; margin-right: auto; }
+.menu-foot .ibtn { flex: none; }
 
 @media (max-width: 900px) {
   .menu { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto auto; grid-template-areas: "logo" "." "side" "cta"; padding: calc(16px + var(--sat)) 16px calc(14px + var(--sab)); gap: 10px; }
@@ -331,6 +347,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--orange); ou
   .menu-foot .tiny { display: none; }
   .wordmark { font-size: 28px; }
 }
+/* phones: a column down the right edge, so the buttons never cover the logo */
+@media (max-width: 480px) { .menu-foot { flex-direction: column; } .menu-logo { align-self: start; } }
 @media (max-width: 420px) { .kpis { gap: 6px; } .kpi b { font-size: 18px; } .bar { grid-template-columns: 100px 1fr 60px; } .bid-state .price { font-size: 34px; } }
 @media (max-height: 520px) and (orientation: landscape) { .banner { top: calc(6px + var(--sat)); } .banner-title { font-size: 18px; } .topbar { right: auto; gap: 6px; } .panel { width: min(60vw, 520px); left: auto; right: 12px; transform: none; } .auct-line { bottom: calc(150px + var(--sab)); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }

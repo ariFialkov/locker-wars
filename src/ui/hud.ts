@@ -69,7 +69,7 @@ export class HUD {
   private mathInfo: MathInfo = { mode: 'practice', rtp: null, error: null };
   private cardIcon!: HTMLElement; private cardName!: HTMLElement; private cardCond!: HTMLElement; private cardVal!: HTMLElement; private runningEl!: HTMLElement; private paidEl!: HTMLElement; private dots!: HTMLElement;
   private flashBtns: HTMLButtonElement[] = []; private soundBtns: HTMLButtonElement[] = []; private voiceBtns: HTMLButtonElement[] = []; private installBtns: HTMLButtonElement[] = [];
-  private resultModal!: HTMLElement; private statsModal!: HTMLElement; private menu!: HTMLElement; private toasts!: HTMLElement;
+  private resultModal!: HTMLElement; private statsModal!: HTMLElement; private helpModal!: HTMLElement; private menu!: HTMLElement; private toasts!: HTMLElement;
   private balanceShown = 0;
   private installPrompt: (Event & { prompt: () => Promise<void> }) | null = null;
   private soundOn = true; private voiceOn = true;
@@ -142,9 +142,13 @@ export class HUD {
     this.runningEl = pc.querySelector('.running b')!; this.paidEl = pc.querySelector('.paid')!; this.dots = pc.querySelector('.progress-dots')!;
     pc.querySelector('.ff')!.addEventListener('click', () => this.onFastForward());
 
+    // before the modals, so Stats and How to play open on top of it
+    this.menu = h('<div class="menu hidden"></div>'); this.root.appendChild(this.menu);
     this.resultModal = h('<div class="modal result"><div class="card"></div></div>'); this.root.appendChild(this.resultModal);
     this.statsModal = h('<div class="modal stats"><div class="card steel"></div></div>'); this.root.appendChild(this.statsModal);
-    this.menu = h('<div class="menu hidden"></div>'); this.root.appendChild(this.menu);
+    this.helpModal = h('<div class="modal help" role="dialog" aria-modal="true" aria-labelledby="help-title"><div class="card steel"></div></div>'); this.root.appendChild(this.helpModal);
+    this.helpModal.addEventListener('click', (e) => { if (e.target === this.helpModal) this.hideHelp(); });
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.helpModal.classList.contains('show')) this.hideHelp(); });
     this.wireToggles();
   }
 
@@ -360,8 +364,10 @@ export class HUD {
         <button class="ibtn m-sound" title="Sound">${icon(this.soundOn ? 'soundOn' : 'soundOff')}</button>
         <button class="ibtn m-voice" title="Voices">${icon(this.voiceOn ? 'voiceOn' : 'voiceOff')}</button>
         <button class="ibtn m-install" title="Install app" style="display:none">${icon('install')}</button>
+        <button class="ibtn m-help" title="How to play" aria-label="How to play">${icon('help')}</button>
       </div>`;
     this.menu.querySelector('.start')!.addEventListener('click', () => this.onStart());
+    this.menu.querySelector('.m-help')!.addEventListener('click', () => this.showHelp());
     this.menu.querySelector('.m-stats')!.addEventListener('click', () => this.showStats(this.onOpenStats()));
     this.soundBtns = [this.soundBtns[0], this.menu.querySelector('.m-sound')!];
     this.voiceBtns = [this.menu.querySelector('.m-voice')!];
@@ -383,6 +389,33 @@ export class HUD {
     if (p !== null) (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${p})`;
   }
   hideMenu(): void { this.menu.classList.add('hidden'); this.setChrome(true); }
+
+  /* ---------- how to play ---------- */
+  showHelp(): void {
+    const rtp = this.mathInfo.rtp;
+    const step = (title: string, text: string) => `<li><b>${title}</b><p>${text}</p></li>`;
+    const card = this.helpModal.querySelector('.card')!;
+    card.innerHTML = `<button class="close-x" aria-label="Close">${icon('close')}</button>
+      <h1 id="help-title">How to play</h1>
+      <p class="goal">Win a locker for less than its contents are worth.</p>
+      <ol>
+        ${step('Look', `You get 15 seconds at the door. <span class="on-keys">Hold <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or drag to look around. Scroll to lean in.</span><span class="on-touch">Drag to look around. Pinch to lean in.</span> Use the flashlight for dark corners.`)}
+        ${step('Bid', 'Pick an opening bid, or pass for free. <em>Buy it now</em> skips the rivals for a set price.')}
+        ${step('Raise or walk', 'If a rival outbids you, your bid comes back. Raise, or walk away for free. You have about 7 seconds. The higher you go, the less likely you are to be outbid.')}
+        ${step('Win', 'If the rivals fold, you pay your last bid and the locker is yours.')}
+        ${step('Count it up', 'Every item is valued and the total goes to your cash. More than you paid is profit. Some lockers are worth nothing.')}
+      </ol>
+      <p class="fine">A locker's value is random. What you see at the door doesn't change it.${rtp !== null ? ` On average, lockers pay back ${Math.round(rtp * 100)}% of their price.` : ''}</p>
+      <button class="btn primary got-it">Got it</button>`;
+    for (const b of card.querySelectorAll('.close-x, .got-it')) b.addEventListener('click', () => this.hideHelp());
+    this.helpModal.classList.add('show');
+    card.scrollTop = 0;
+    (card.querySelector('.got-it') as HTMLElement).focus({ preventScroll: true });
+  }
+  private hideHelp(): void {
+    this.helpModal.classList.remove('show');
+    (this.menu.querySelector('.m-help') as HTMLElement | null)?.focus({ preventScroll: true });
+  }
 
   /* ---------- stats ---------- */
   showStats(s: Stats): void {
@@ -447,6 +480,7 @@ export class HUD {
     render('overview');
     this.statsModal.classList.add('show');
   }
+  /** Closes round panels. Help stays open: the menu re-renders under it when loading finishes. */
   hideModals(): void { for (const m of [this.resultModal, this.statsModal]) m.classList.remove('show'); }
 }
 

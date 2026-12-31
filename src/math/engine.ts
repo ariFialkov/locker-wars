@@ -25,7 +25,7 @@ interface EngineGame {
   bet(opts: { sessionId: string; betAmount: number; betType: string }): unknown;
   collect(opts: { roundId: string }): { balance: number };
 }
-interface EngineModule { createGame(opts?: { preset?: string; levels?: number[] }): EngineGame }
+interface EngineModule { createGame(opts?: { preset?: string; levels?: number[]; locker?: { payouts: number[]; method: string } }): EngineGame }
 
 export class EngineClient implements MathClient {
   readonly mode = 'engine' as const;
@@ -48,7 +48,7 @@ export class EngineClient implements MathClient {
     try { mod = await this.loader(this.url); }
     catch (e) { throw new Error(`couldn't load the math engine from ${this.url} (${e instanceof Error ? e.message : String(e)}). Add ?math=practice to play offline.`); }
     if (typeof mod.createGame !== 'function') throw new Error(`${this.url} is not the auction engine module`);
-    this.game = mod.createGame({ preset: this.preset, levels: stakes.chips });
+    this.game = mod.createGame({ preset: this.preset, levels: stakes.chips, locker: stakes.locker });
     const s = this.g.open({ balance: this.startBalance });
     this.sessionId = s.sessionId;
     const chips = Array.isArray(s.chipLevels) ? (s.chipLevels as number[]) : this.g.validBets({ betType: 'BID_1' }).levels;
@@ -58,7 +58,7 @@ export class EngineClient implements MathClient {
       balance: s.balance,
       currency: (s.currency as Currency | undefined) ?? DEFAULT_CURRENCY,
       chipLevels: [...chips].sort((a, b) => a - b),
-      defaultBet: chips.includes(stakes.defaultChip) ? stakes.defaultChip : chips[0],
+      defaultBet: typeof s.defaultBet === 'number' ? s.defaultBet : chips[0],
       buyNowMultiple: typeof buyNow === 'number' ? buyNow : null,
       stages: Array.isArray(s.stages) ? s.stages.length : 6,
       rtp: typeof s.rtp === 'number' ? s.rtp : null,

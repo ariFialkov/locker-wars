@@ -7,7 +7,6 @@
  *   POST {base}/api/auction/open | valid-bets | bet | collect, session id in X-Session-Id.
  */
 import { parseRaise } from './parse';
-import stakes from './stakes.json';
 import { BUY_NOW, DEFAULT_CURRENCY, bidType, type Currency, type MathClient, type MathSession, type RaiseResult } from './types';
 
 const SESSION_KEY = 'locker-wars:rgs-session';
@@ -56,7 +55,7 @@ export class HttpRgsClient implements MathClient {
       balance: s.balance,
       currency: (s.currency as Currency | undefined) ?? DEFAULT_CURRENCY,
       chipLevels: [...chips].sort((a, b) => a - b),
-      defaultBet: chips.includes(stakes.defaultChip) ? stakes.defaultChip : typeof s.defaultBet === 'number' ? s.defaultBet : chips[0],
+      defaultBet: typeof s.defaultBet === 'number' ? s.defaultBet : chips[0],
       buyNowMultiple: typeof buyNow === 'number' ? buyNow : null,
       stages,
       rtp: typeof s.rtp === 'number' ? s.rtp : null,

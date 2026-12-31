@@ -49,7 +49,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 button:disabled { opacity: 0.45; cursor: default; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
 .ic { display: inline-block; vertical-align: middle; flex: none; }
-.vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 52%, rgba(0,0,0,.62) 100%); }
+.vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 52%, rgba(0,0,0,.62) 100%); transition: opacity 1.2s; }
+body.day .vignette { opacity: .45; }
 
 /* chamfered steel surface: solid, textured, hairline edge, no blur */
 .chip, .panel, .mcard, .card.steel, .ibtn, .btn {
@@ -150,8 +151,16 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--orange); ou
 .btn.skip { flex: 0 1 auto; min-width: 104px; }
 .btn.ghost.skip { background: rgba(0,0,0,.25); }
 
+/* fast-forward readout, like an old disc player's on-screen text */
+.osd { position: absolute; top: calc(86px + var(--sat)); right: 16px; display: flex; align-items: center; gap: 10px; font: 700 17px/1 "Courier New", ui-monospace, Menlo, monospace; letter-spacing: .06em; text-transform: uppercase; color: #c9ffbf; text-shadow: 2px 2px 0 rgba(0,0,0,.85), 0 0 10px rgba(130,255,120,.45); pointer-events: none; }
+.osd[hidden] { display: none; }
+.osd svg { height: 15px; fill: currentColor; filter: drop-shadow(2px 2px 0 rgba(0,0,0,.85)); animation: osd 1s steps(2, jump-none) infinite; }
+@keyframes osd { from { opacity: 1 } to { opacity: .35 } }
+@media (max-width: 700px) { .osd { top: calc(200px + var(--sat)); font-size: 14px; } .osd svg { height: 12px; } }
+
 /* stakes: opening bid and auto-bid limit */
-.stakes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stakes { display: grid; grid-template-columns: 2fr 3fr; gap: 8px; }
+.stake > .open-val { display: flex; align-items: center; height: 40px; font: 800 24px/1 var(--display); font-variant-numeric: tabular-nums; color: var(--cream); }
 .stake { padding: 8px 8px 8px 10px; background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 1px var(--edge); }
 .stake .t-label { display: block; margin-bottom: 6px; font-size: 11px; letter-spacing: .12em; white-space: nowrap; }
 .stepper { display: grid; grid-template-columns: 40px 1fr 40px; align-items: stretch; height: 40px; }
@@ -162,7 +171,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--orange); ou
 .stepper .max-val { color: var(--muted); }
 .stepper .max-val.on { color: var(--brass); }
 /* wide enough: label and stepper share a line, so the panel covers less of the locker */
-@media (min-width: 600px) { .stake { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; } .stake .t-label { margin: 0; } .stepper { flex: 1; height: 36px; grid-template-columns: 34px 1fr 34px; } }
+@media (min-width: 600px) { .stake { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; } .stake .t-label { margin: 0; } .stake > .open-val { height: 36px; margin-left: auto; padding-right: 8px; } .stepper { flex: 1; height: 36px; grid-template-columns: 34px 1fr 34px; } }
 .auto-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 6px 12px; font: 600 14px/1 var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 1px var(--brass); }
 .auto-row[hidden] { display: none; }
 .auto-row b { color: var(--brass); font-weight: 700; }
@@ -176,11 +185,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--orange); ou
 .bid-state .who.you { background: var(--info); color: var(--ink); }
 .bid-state .who.going { background: var(--bad); color: #fff; animation: flash .4s ease-in-out infinite alternate; }
 @keyframes bump { 0% { transform: scale(1.15) } 100% { transform: scale(1) } }
-.bid-buttons { display: grid; grid-template-columns: 1fr 2.4fr 1fr; gap: 8px; }
+.bid-buttons { display: grid; }
 .bid-buttons .btn { padding: 8px 6px 11px; font-size: 16px; }
 .bid-buttons .btn.main { font-size: 20px; }
-.bid-buttons.solo { grid-template-columns: 1fr; }
-.bid-buttons .btn[hidden], .row .btn[hidden] { display: none; }
+.row .btn[hidden] { display: none; }
 .panel-auction .row .buy { flex: 0 0 auto; min-width: 128px; }
 .menu-error { margin: 6px 0 0; padding: 8px 10px; border-left: 3px solid var(--bad); background: rgba(180, 50, 31, .14); color: var(--text); font-size: 13px; line-height: 1.35; }
 .practice-tag { display: inline-block; margin-right: 6px; padding: 1px 6px; border: 1px solid var(--muted); border-radius: 3px; font: 600 10px/16px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--text); }
@@ -338,6 +346,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--orange); ou
 .mstats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 8px; }
 .mstat span { display: block; font-size: 11px; }
 .mstat b { font: 800 20px/1 var(--display); font-variant-numeric: tabular-nums; margin-top: 3px; display: block; }
+/* a soft shade behind the menu's text, so it reads over a bright sky or a busy yard */
+.menu::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(90deg, rgba(10,8,6,.62), rgba(10,8,6,.34) 30%, transparent 46%); }
+.menu-copy p, .menu-logo small { text-shadow: 0 1px 6px rgba(0,0,0,.9); }
+body.day .menu-logo small { color: var(--cream); }
+@media (max-height: 660px) { .menu-foot .tiny { display: none; } }
+
 /* how to play */
 .help .card { padding: 20px 22px; }
 .help h1 { margin: 0; }

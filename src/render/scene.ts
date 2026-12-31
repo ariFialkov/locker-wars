@@ -2,8 +2,13 @@
 import * as THREE from 'three';
 import { LOCKER } from '../game/lockerGen';
 import { box, mat, mesh, canvasTexture } from '../game/items/shapes';
+import { Sky } from './sky';
 
 export type Quality = 'low' | 'high';
+
+const DAY = { fog: 0xbcd6ec, hemiSky: 0xd6e8ff, hemiGround: 0xa8977e, hemi: 2.1, sunColor: 0xfff1da, sun: 4.4 };
+const NIGHT = { fog: 0x0a1020, hemiSky: 0x6f86c4, hemiGround: 0x2a2730, hemi: 1.0, sunColor: 0xa9bfff, sun: 1.15 };
+const tmpColor = new THREE.Color();
 
 export class GameScene {
   readonly renderer: THREE.WebGLRenderer;
@@ -20,6 +25,10 @@ export class GameScene {
   readonly facility: Facility;
   /** Our unit's interior and door: hidden while the row slides past a stand-in. */
   readonly unit: THREE.Group;
+  /** 0 = sunny day, 1 = starry night. */
+  night = 0;
+  private readonly sky = new Sky();
+  private readonly hemi: THREE.HemisphereLight;
   private lastT = performance.now();
 
   constructor(canvas: HTMLCanvasElement, quality: Quality) {
@@ -35,11 +44,12 @@ export class GameScene {
     this.camera = new THREE.PerspectiveCamera(58, 1, 0.1, 80);
     this.camera.position.set(0, 1.5, 4);
 
-    this.scene.fog = new THREE.Fog(0x1a1712, 18, 60);
+    this.scene.fog = new THREE.Fog(DAY.fog, 22, 75);
+    this.scene.add(this.sky.group);
 
-    // Lights: warm low sun raking in from the driveway; interior stays dim on purpose.
-    const hemi = new THREE.HemisphereLight(0x8fa6c9, 0x2b2118, 0.55);
-    this.scene.add(hemi);
+    // Lights: the sun (or moon) rakes in from the driveway; colours and levels come from setNight.
+    this.hemi = new THREE.HemisphereLight(DAY.hemiSky, DAY.hemiGround, DAY.hemi);
+    this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xffd9a8, 2.2);
     this.sun.position.set(4, 5.5, 7);
     this.sun.target.position.set(0, 0.5, -0.5);
@@ -69,6 +79,7 @@ export class GameScene {
 
     const env = buildEnvironment(this.scene, quality);
     this.setUnitNumber = env.setUnitNumber; this.facility = env.facility; this.unit = env.unit;
+    this.setNight(0);
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
@@ -81,12 +92,26 @@ export class GameScene {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Blend the whole scene between day (0) and night (1): sky, fog, sun or moon, canopy lights. */
+  setNight(k: number): void {
+    this.night = k;
+    const mix = (a: number, b: number) => a + (b - a) * k;
+    this.sky.set(k);
+    (this.scene.fog as THREE.Fog).color.set(DAY.fog).lerp(tmpColor.set(NIGHT.fog), k);
+    this.hemi.color.set(DAY.hemiSky).lerp(tmpColor.set(NIGHT.hemiSky), k);
+    this.hemi.groundColor.set(DAY.hemiGround).lerp(tmpColor.set(NIGHT.hemiGround), k);
+    this.hemi.intensity = mix(DAY.hemi, NIGHT.hemi);
+    this.sun.color.set(DAY.sunColor).lerp(tmpColor.set(NIGHT.sunColor), k);
+    this.sun.intensity = mix(DAY.sun, NIGHT.sun);
+    this.facility.setNight(k);
+  }
+
   setFlashlight(on: boolean): void { this.flashlight.intensity = on ? 60 : 0; }
   get flashlightOn(): boolean { return this.flashlight.intensity > 0; }
 
   /** Frame delta in seconds, capped so a hitch or a slow device never freezes game logic. */
   dt(): number { const now = performance.now(); const d = (now - this.lastT) / 1000; this.lastT = now; return Math.min(0.25, Math.max(0, d)); }
-  render(): void { this.renderer.render(this.scene, this.camera); }
+  render(): void { this.sky.tick(performance.now() / 1000); this.renderer.render(this.scene, this.camera); }
 }
 
 /* -------------------------- environment -------------------------- */
@@ -158,6 +183,24 @@ function signTexture(label: string): { tex: THREE.CanvasTexture; paint: (label: 
   return { tex, paint };
 }
 
+/** The visible shaft of a canopy light: an open cone from the fixture to the ground. */
+function beamGeometry(): THREE.BufferGeometry {
+  const h = LOCKER.height + 0.5, g = new THREE.CylinderGeometry(0.16, Math.tan(0.5) * h, h, 40, 1, true);
+  g.translate(0, -h / 2, 0);
+  return g;
+}
+function beamMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    uniforms: { strength: { value: 0 } },
+    vertexShader: `varying float vDown; varying vec3 vN; varying vec3 vV;
+      void main() { vDown = 1.0 - uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
+    // bright at the lamp, gone by the ground, and soft where the cone turns edge-on
+    fragmentShader: `uniform float strength; varying float vDown; varying vec3 vN; varying vec3 vV;
+      void main() { float face = abs(dot(normalize(vN), normalize(vV))); float a = strength * pow(1.0 - vDown, 1.4) * smoothstep(0.0, 0.75, face); gl_FragColor = vec4(vec3(1.0, 0.86, 0.62) * a, 1.0); }`,
+  });
+}
+
 interface Segment { index: number; group: THREE.Group; door: THREE.Group; sign: THREE.Mesh; setLabel: (l: string) => void }
 
 /**
@@ -179,7 +222,9 @@ export class Facility {
   private readonly roofMat = new THREE.MeshStandardMaterial({ color: 0x4a4540, roughness: 0.9 });
   private readonly pillarMat = new THREE.MeshStandardMaterial({ color: 0x4f463c, roughness: 0.7, metalness: 0.4 });
   private readonly fixtureMat = mat(0xfff1c8, { emissive: 1.4 });
-  private readonly lights: THREE.PointLight[] = [];
+  private readonly lights: THREE.SpotLight[] = [];
+  private readonly beamGeo = beamGeometry();
+  private readonly beamMat = beamMaterial();
   private readonly ground: THREE.Mesh;
   private readonly far: THREE.Mesh;
 
@@ -198,13 +243,23 @@ export class Facility {
     // the row of units across the drive
     this.far = mesh(new THREE.BoxGeometry(UNIT_PITCH * 13, LOCKER.height + 0.9, 3), this.bodyMat); this.far.position.set(0, (LOCKER.height + 0.9) / 2, 15);
     this.row.add(this.far);
-    // three warm canopy lights: ours and the neighbours', so the row reads as a lit facility
+    // canopy spotlights over our door and the neighbours'; setNight shapes them
     for (const i of [-1, 0, 1]) {
-      const l = new THREE.PointLight(0xffe9c0, i === 0 ? (quality === 'high' ? 25 : 18) : 9, i === 0 ? 9 : 8, 2);
-      l.position.set(i * UNIT_PITCH, LOCKER.height + 0.4, i === 0 ? 0.8 : 0.9);
-      this.lights.push(l); this.row.add(l);
+      const l = new THREE.SpotLight(0xffe3b0, 1, 9, 0.6, 0.5, 1.2);
+      l.position.set(i * UNIT_PITCH, LOCKER.height + 0.48, 0.62);
+      l.target.position.set(i * UNIT_PITCH, 0, 0.3); // leans in a little, so it reaches the front of an open unit
+      this.lights.push(l); this.row.add(l, l.target);
     }
     this.setUnit(1);
+  }
+
+  /** By day the canopy lights barely show; at night each is a tight, bright pool with a visible beam. */
+  setNight(k: number): void {
+    const mix = (a: number, b: number) => a + (b - a) * k;
+    this.lights.forEach((l, i) => { l.intensity = mix(5, i === 1 ? 95 : 80); l.angle = mix(1.0, 0.56); l.penumbra = mix(1, 0.3); });
+    this.fixtureMat.emissiveIntensity = mix(0.35, 2.4);
+    this.beamMat.uniforms.strength.value = 0.17 * k;
+    this.beamMat.visible = k > 0.02;
   }
 
   /** Build the facade for unit `i` at its position relative to the current unit. */
@@ -238,7 +293,8 @@ export class Facility {
     const sign = mesh(new THREE.BoxGeometry(0.5, 0.25, 0.02), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }));
     sign.position.set(W / 2 + 0.6, H - 0.3, 0.11); g.add(sign);
     // canopy fixture over the door, and the auctioneer's podium plank
-    const fx = mesh(new THREE.BoxGeometry(0.5, 0.08, 0.2), this.fixtureMat); fx.position.set(0, H + 0.55, 0.45); g.add(fx);
+    const fx = mesh(new THREE.BoxGeometry(0.5, 0.08, 0.2), this.fixtureMat); fx.position.set(0, H + 0.55, 0.55); g.add(fx);
+    const beam = new THREE.Mesh(this.beamGeo, this.beamMat); beam.position.set(0, H + 0.5, 0.62); beam.renderOrder = 4; g.add(beam);
     const podium = box(0.5, 0.05, 0.4, 0x5c3a21); podium.position.set(-2.85, 0.025, 0.85); g.add(podium);
     // flavour props across the drive, scattered deterministically so each stretch of the row looks different
     const h = ((i * 2654435761) >>> 0) % 7;
@@ -257,7 +313,7 @@ export class Facility {
   setUnit(u: number): void {
     this.unit = u;
     const keep = 6;
-    for (const [i, s] of this.segments) if (Math.abs(i - u) > keep) { this.row.remove(s.group); s.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); if (m === s.sign) (m.material as THREE.MeshStandardMaterial).map?.dispose(); } }); this.segments.delete(i); }
+    for (const [i, s] of this.segments) if (Math.abs(i - u) > keep) { this.row.remove(s.group); s.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry !== this.beamGeo) { m.geometry.dispose(); if (m === s.sign) (m.material as THREE.MeshStandardMaterial).map?.dispose(); } }); this.segments.delete(i); }
     for (let i = u - keep; i <= u + keep; i++) {
       const s = this.segment(i);
       s.group.position.x = (i - u) * UNIT_PITCH;
@@ -281,16 +337,6 @@ export class Facility {
 
 export function buildEnvironment(scene: THREE.Scene, quality: Quality): { facility: Facility; setUnitNumber: (label: string) => void; unit: THREE.Group } {
   const W = LOCKER.width, D = LOCKER.depth, H = LOCKER.height;
-
-  // sky dome (gradient) — dusk
-  const skyGeo = new THREE.SphereGeometry(60, 24, 12);
-  const skyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color(0x1c2540) }, mid: { value: new THREE.Color(0x6b4a6e) }, bot: { value: new THREE.Color(0xd08a4a) } },
-    vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: 'uniform vec3 top, mid, bot; varying vec3 vP; void main(){ float h = normalize(vP).y; vec3 c = h > 0.15 ? mix(mid, top, smoothstep(0.15, 0.7, h)) : mix(bot, mid, smoothstep(-0.05, 0.15, h)); gl_FragColor = vec4(c, 1.0); }',
-  });
-  scene.add(new THREE.Mesh(skyGeo, skyMat));
 
   // our unit's interior (the door is added to this group by the round controller)
   const unit = new THREE.Group();

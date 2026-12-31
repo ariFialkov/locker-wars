@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import stakes from '../src/math/stakes.json';
 import { STORAGE_PRESET, reachable, PracticeClient } from '../src/math/practice';
-import { autoDecision, maxBidChoices, nearest, suggestedMax } from '../src/game/stakes';
+import { autoDecision, lockerOpener, maxBidChoices, nearest, suggestedMax } from '../src/game/stakes';
 import { appraiseLocker, generateLocker } from '../src/game/lockerGen';
 import { loadStats, netProfit, freshStats } from '../src/core/stats';
 import { makeRNG } from '../src/core/rng';
@@ -10,7 +10,7 @@ describe('opening bids', () => {
   it('run from $10 to $1,000', () => {
     expect(stakes.chips[0]).toBe(1000);
     expect(stakes.chips.at(-1)).toBe(100000);
-    expect(stakes.chips).toContain(stakes.defaultChip);
+    expect(stakes.chipOdds.length).toBe(stakes.chips.length);
   });
   it('every raise amount belongs to exactly one opener, which is how a stateless server knows the ladder', () => {
     for (const reach of reachable(STORAGE_PRESET.steps, STORAGE_PRESET.outbid.length)) {
@@ -18,16 +18,21 @@ describe('opening bids', () => {
       expect(new Set(all).size).toBe(all.length);
     }
   });
-  it('the default opener gives an average locker value of about $75 when raising until won', async () => {
-    const r = makeRNG('avg'); const c = new PracticeClient(STORAGE_PRESET, () => r.next(), null, 1e12);
-    let total = 0; const N = 60000;
-    for (let i = 0; i < N; i++) {
-      let x = await c.bet(stakes.defaultChip, 'BID_1');
-      while (x.next) x = await c.bet(x.next.bid, x.next.betType);
-      total += x.win;
-    }
-    expect(total / N / 100).toBeGreaterThan(73);
-    expect(total / N / 100).toBeLessThan(82);
+  it('are drawn per locker so the average locker is worth about $75, with some high rollers', () => {
+    const r = makeRNG('avg'), c = new PracticeClient(STORAGE_PRESET, () => r.next(), null, 1e12);
+    const N = 400000; let sum = 0, high = 0;
+    for (let i = 0; i < N; i++) { const o = lockerOpener(stakes.chips, stakes.chipOdds, 1e9, r); sum += o; if (o >= 15000) high++; }
+    // raising until won, the price averages 2.34 × the opener and the contents 0.95 × the price
+    const H = STORAGE_PRESET.outbid; let reach = 1, mean = 0; [1, 2, 3.5, 5, 7.5, 10.5].forEach((m, k) => { mean += reach * (1 - H[k]) * m; reach *= H[k]; });
+    const avg = (sum / N / 100) * mean * 0.95;
+    expect(avg).toBeGreaterThan(70); expect(avg).toBeLessThan(85);
+    expect(high / N).toBeGreaterThan(0.04); expect(high / N).toBeLessThan(0.06);
+    expect(c.stages).toBe(6);
+  });
+  it('never open above what the player has', () => {
+    const r = makeRNG('cap');
+    for (let i = 0; i < 2000; i++) expect(lockerOpener(stakes.chips, stakes.chipOdds, 4000, r)).toBeLessThanOrEqual(3500);
+    expect(lockerOpener([500, 700], stakes.chipOdds, 1e9, r)).toBeGreaterThan(0); // a server with its own chips
   });
 });
 

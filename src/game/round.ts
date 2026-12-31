@@ -24,7 +24,8 @@ import { tickTweens, tween, wait, clock, cancelAllTweens, easeOut, easeInOut, li
 import { loadStats, saveStats, resetStats, pushRound, BAILOUT_AMOUNT, type Stats } from '../core/stats';
 import { generateLocker, appraiseLocker, LOCKER, type Locker, type Resolution, type Appraisal } from './lockerGen';
 import { RaiseAuction, type RaiseEvent } from './raise';
-import { autoDecision, maxBidChoices, nearest, suggestedMax } from './stakes';
+import stakes from '../math/stakes.json';
+import { autoDecision, lockerOpener, maxBidChoices, nearest, suggestedMax } from './stakes';
 import { createMathClient, PracticeClient, EngineClient, MathConfigError, BUY_NOW, bidType, type MathClient, type MathSession, type RaiseResult } from '../math';
 import { lockerTable, lockerMultiplier, STORAGE_PRESET } from '../math/practice';
 import { BOTS, BOT_BY_ID, type Bot } from './bots';
@@ -44,12 +45,16 @@ const SKIP_SPEED = 400;
 /** Beat before auto-bid acts, so the rival's bid can land (seconds). */
 const AUTO_DELAY = 1.1;
 
+/** Three lockers by day, then two by night. ?sky=day or ?sky=night holds one (for testing). */
+const SKY = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sky') : null;
+const isNight = (n: number): boolean => (SKY ? SKY === 'night' : (n - 1) % 5 >= 3);
+
 /** The math server counts in minor units (cents); the game shows dollars. */
 const toUnits = (minor: number): number => minor / 100;
 const toMinor = (units: number): number => Math.round(units * 100);
 const fmtMinor = (minor: number): string => fmt(minor / 100);
 /** Presentation only: what a rival's locker "held" for the what-you-missed reveal. No money moves on it. */
-const DISPLAY_LOCKER = lockerTable(STORAGE_PRESET.payouts, STORAGE_PRESET.weights, STORAGE_PRESET.rtp);
+const DISPLAY_LOCKER = lockerTable(STORAGE_PRESET.payouts, STORAGE_PRESET.rtp);
 
 export class Game {
   readonly gs: GameScene;
@@ -90,8 +95,11 @@ export class Game {
   private crowdPlacedFor = 0;
   private keyHintShown = false;
   private skipping = false;
+  private speed: 0 | 1 | 2 = 0;
   /** Auto-bid for this locker only: it is switched on per locker, and remembers its last limit. */
   private autoOn = false;
+  /** This locker's opening bid (minor units), set when the round starts. */
+  private opener = 0;
   private autoWait = 0;
   /** The limit fixed when bidding starts (minor units). */
   private autoLimit = 0;
@@ -152,6 +160,8 @@ export class Game {
     }
   }
 
+  private setNight(k: number): void { this.gs.setNight(k); this.fx.setAmbient(1 - 0.6 * k); document.body.classList.toggle('day', k < 0.5); }
+
   /** Mirror the server's balance (minor units) in the HUD and stats. */
   private syncBalance(minor: number, animate = true): void {
     this.stats.balance = toUnits(minor);
@@ -185,9 +195,8 @@ export class Game {
     H.onMenu = () => { void this.backToMenu(); };
     H.onFlashlight = () => { if (this.phase !== 'inspect') return; sfx.click(); this.gs.setFlashlight(!this.gs.flashlightOn); H.setFlashlight(this.gs.flashlightOn); };
     H.onReady = () => { if (this.phase === 'inspect') this.inspectLeft = 0; };
-    H.onBid = (amount) => { void this.playerRaise(amount); };
+    H.onBid = () => { void this.playerRaise(); };
     H.onBuyNow = () => { void this.playerBuyNow(); };
-    H.onStake = (dir) => this.stepOpener(dir);
     H.onMaxBid = (dir) => this.stepMaxBid(dir);
     H.onStopAuto = () => { sfx.click(); this.stopAuto('Auto-bid stopped.'); };
     H.onSkip = () => this.skip();
@@ -198,7 +207,7 @@ export class Game {
       H.toast(a.playerBids > 0 ? 'You walk away. Your bid came back to you.' : 'You passed. Watching the crowd finish it…');
       this.syncAuctionHud();
     };
-    H.onFastForward = () => { if (this.skipping) return; clock.scale = clock.scale > 1 ? 1 : 4; H.toast(clock.scale > 1 ? 'Fast-forward ×4' : 'Normal speed', 900); };
+    H.onFastForward = () => { if (this.skipping) return; sfx.click(); this.setSpeed(((this.speed + 1) % 3) as 0 | 1 | 2); };
     H.onNext = () => this.nextRound();
     H.onBailout = async () => {
       // test credits only: platform money can't be topped up from the game
@@ -242,6 +251,7 @@ export class Game {
     this.gs.interiorBulb.intensity = 2.5;
     // the menu shows the unit the next round will open
     this.gs.facility.setUnit(this.stats.round + 1);
+    this.setNight(isNight(this.stats.round + 1) ? 1 : 0);
     this.gs.setUnitNumber(unitLabel(this.stats.round + 1));
     this.crowdPlacedFor = 0;
     const showcase = generateLocker('showcase-' + this.stats.sessionSeed, 9);
@@ -267,9 +277,11 @@ export class Game {
     this.skipping = true; sfx.hushed = true;
     clock.scale = SKIP_SPEED;
     voiceLines.stop();
-    this.hud.hideRevealCard(); this.hud.setSkip(false);
+    this.hud.hideRevealCard(); this.hud.setSkip(false); this.hud.setSpeed(0);
   }
-  private endSkip(): void { this.skipping = false; sfx.hushed = false; clock.scale = 1; }
+  private endSkip(): void { this.skipping = false; sfx.hushed = false; this.setSpeed(0); }
+  /** Count-up speed: normal, fast forward, double fast forward. */
+  private setSpeed(s: 0 | 1 | 2): void { this.speed = s; clock.scale = [1, 4, 8][s]; this.hud.setSpeed(s); }
 
   /** During the auction there is something to skip only while the player has nothing to decide. */
   private canSkipAuction(): boolean {
@@ -279,31 +291,15 @@ export class Game {
   /** Lines and reactions are dropped while something is being skipped. */
   private get quiet(): boolean { return this.skipping || (this.phase === 'auction' && !!this.auction?.hurry); }
 
-  private currentOpener(): number { return this.phase === 'auction' && this.auction?.phase === 'opening' ? this.auction.ask : this.openingChip(); }
-
-  private stepOpener(dir: -1 | 1): void {
-    const opening = this.phase === 'auction' && this.auction?.phase === 'opening' && !this.auction.walked;
-    if (this.phase !== 'inspect' && !opening) return;
-    const chips = this.affordableChips();
-    const next = chips[chips.indexOf(this.currentOpener()) + dir];
-    if (next === undefined) return;
-    sfx.click();
-    this.stats.lastChip = next; saveStats(this.stats);
-    this.auction?.setOpeningChip(next);
-    this.autoWait = 0;
-    this.syncStakes();
-    if (opening) this.syncAuctionHud();
-  }
-
   /** Last possible raise as a multiple of the opener (13 on the storage preset). */
   private topMultiple(): number {
     const s = this.session!;
     const top = this.math?.validBets(bidType(s.stages)) ?? [];
     return top.length ? Math.max(...top) / Math.max(...s.chipLevels) : 13;
   }
-  private maxChoices(): number[] { return maxBidChoices(this.currentOpener(), toMinor(this.stats.balance), this.topMultiple()); }
+  private maxChoices(): number[] { return maxBidChoices(this.opener, toMinor(this.stats.balance), this.topMultiple()); }
   /** The auto-bid limit in force: the remembered one, fitted to what this opener and balance allow. */
-  private autoMax(): number | null { return nearest(this.maxChoices(), this.stats.lastMax || suggestedMax(this.currentOpener())); }
+  private autoMax(): number | null { return nearest(this.maxChoices(), this.stats.lastMax || suggestedMax(this.opener)); }
 
   private stepMaxBid(dir: -1 | 0 | 1): void {
     if (this.phase !== 'inspect') return;
@@ -328,11 +324,10 @@ export class Game {
 
   private syncStakes(): void {
     if (!this.session) return;
-    const chips = this.affordableChips(), i = chips.indexOf(this.currentOpener());
     const c = this.maxChoices(), max = this.autoMax();
     if (max === null) this.autoOn = false;
     this.hud.setStakes({
-      opener: toUnits(this.currentOpener()), down: i > 0, up: i >= 0 && i < chips.length - 1,
+      opener: toUnits(this.opener),
       max: this.autoOn && max !== null ? toUnits(max) : null,
       maxDown: this.autoOn, maxUp: max !== null && (!this.autoOn || c.indexOf(max) < c.length - 1),
     });
@@ -347,7 +342,7 @@ export class Game {
     this.autoWait = 0;
     const max = this.autoLimit;
     const d = autoDecision(a.ask, max, toMinor(this.stats.balance));
-    if (d === 'bid') void this.playerRaise(toUnits(a.ask));
+    if (d === 'bid') void this.playerRaise();
     else this.stopAuto(d === 'over-max' ? `${fmtMinor(a.ask)} is over your ${fmtMinor(max)} limit. Raise or walk?` : `Not enough cash for ${fmtMinor(a.ask)}.`);
   }
 
@@ -367,7 +362,7 @@ export class Game {
   private async backToMenu(): Promise<void> {
     this.phase = 'idle';
     this.endSkip(); this.hud.setSkip(false);
-    cancelAllTweens(); clock.scale = 1;
+    cancelAllTweens();
     voiceLines.stop();
     this.gs.interiorBulb.intensity = 0; this.gs.workLight.intensity = 0;
     this.rig.home(); this.rig.lock();
@@ -397,9 +392,11 @@ export class Game {
     this.bots = this.lineUp(n);
     for (const b of this.bots) for (const id of b.pack) voiceLines.preload(id);
     this.gs.facility.setUnit(n);
+    this.setNight(isNight(n) ? 1 : 0);
     this.gs.unit.visible = true;
     this.endSkip();
     this.autoOn = false;
+    this.opener = lockerOpener(this.session!.chipLevels, stakes.chipOdds, toMinor(this.stats.balance), this.roundRng.fork('opener'));
     // Nothing about this locker's value is decided here: every raise is settled by the math server.
     this.wonRaise = null;
     // models load while the lock is being cut
@@ -478,7 +475,7 @@ export class Game {
     this.auctionClock = 0;
     this.lullSaid = false;
     this.auction = new RaiseAuction({ bots: this.bots, rng: this.roundRng.fork('auction'), money: fmtMinor });
-    this.auction.start(this.openingChip());
+    this.auction.start(this.opener);
     this.autoLimit = this.autoMax() ?? 0; this.autoWait = 0;
     if (!this.autoLimit) this.autoOn = false;
     // the look-around is over: back out to the default view, controls off, flashlight off
@@ -487,21 +484,6 @@ export class Game {
     this.hud.showPanel('auction');
     this.hud.showBanner('Auction', this.autoOn ? `Auto-bidding up to ${fmtMinor(this.autoLimit)}` : 'Open the bidding, or pass', null, true);
     this.syncAuctionHud();
-  }
-
-  /** Opening chips the player can afford right now, smallest first (minor units). */
-  private affordableChips(): number[] {
-    const bal = toMinor(this.stats.balance);
-    return (this.session?.chipLevels ?? []).filter((c) => c <= bal);
-  }
-
-  /** The opening chip to offer: the last one used if still affordable, else the closest affordable one. */
-  private openingChip(): number {
-    const s = this.session!;
-    const ok = this.affordableChips();
-    const want = s.chipLevels.includes(this.stats.lastChip) ? this.stats.lastChip : s.defaultBet;
-    if (ok.includes(want)) return want;
-    return ok.length ? ok.reduce((b, c) => (Math.abs(c - want) < Math.abs(b - want) ? c : b), ok[0]) : s.chipLevels[0];
   }
 
   /** Buy-now price for an opening chip, if the server offers it (minor units). */
@@ -513,14 +495,10 @@ export class Game {
     return valid.length === 0 || valid.includes(price) ? price : null;
   }
 
-  /** The player opens (at `amount` dollars, one of the offered chips) or raises to the server's next bid. */
-  private async playerRaise(amount: number): Promise<void> {
+  /** The player opens at the locker's opening bid, or raises to the server's next one. */
+  private async playerRaise(): Promise<void> {
     const a = this.auction;
     if (!a || this.phase !== 'auction' || this.betInFlight || !this.math || !a.canAct || a.walked) return;
-    if (a.phase === 'opening') {
-      const chip = toMinor(amount);
-      if (this.session?.chipLevels.includes(chip)) { a.setOpeningChip(chip); this.stats.lastChip = chip; }
-    }
     if (a.ask > toMinor(this.stats.balance)) { sfx.click(); this.hud.toast(`Not enough cash for ${fmtMinor(a.ask)}`); return; }
     const bet = a.playerRaise();
     if (!bet) return;
@@ -593,12 +571,8 @@ export class Game {
 
   private syncAuctionHud(): void {
     const a = this.auction; if (!a || !this.session) return;
-    const chips = this.affordableChips();
-    const sel = a.phase === 'opening' ? a.ask : a.opener || a.ask;
-    const i = chips.indexOf(sel);
-    const openers: [number | null, number, number | null] = [i > 0 ? toUnits(chips[i - 1]) : null, toUnits(sel), i >= 0 && i < chips.length - 1 ? toUnits(chips[i + 1]) : null];
     const buy = a.phase === 'opening' ? this.buyNowPrice(a.ask) : null;
-    this.hud.setAuction({ phase: a.phase, price: toUnits(a.price), ask: toUnits(a.ask), high: a.high, going: a.goingCount, openers, buyNow: buy === null ? null : toUnits(buy), balance: this.stats.balance, walked: a.walked, auto: this.autoOn && a.phase !== 'winning' ? toUnits(this.autoLimit) : null, canSkip: this.canSkipAuction() });
+    this.hud.setAuction({ phase: a.phase, price: toUnits(a.price), ask: toUnits(a.ask), high: a.high, going: a.goingCount, buyNow: buy === null ? null : toUnits(buy), balance: this.stats.balance, walked: a.walked, auto: this.autoOn && a.phase !== 'winning' ? toUnits(this.autoLimit) : null, canSkip: this.canSkipAuction() });
     this.hud.setRivals(this.bots, typeof a.high === 'string' && a.high !== 'player' ? a.high : null, a.dropped);
     for (const [id, el] of this.nameTags) {
       const tag = el.firstElementChild as HTMLElement;
@@ -712,8 +686,9 @@ export class Game {
     this.hud.startCount(n, quick ? 0 : paid);
     this.hud.showBanner(quick ? 'What was inside' : 'Counting it up', quick ? 'Here\'s what you missed…' : 'Every item, appraised', 0);
     this.sayAuctioneer(voiceLines.pick(this.talkRng, 'auctioneer', 'reveal'), { anim: 'gesture' });
-    this.gs.interiorBulb.intensity = 6; // someone finally screwed in a bulb
-    this.gs.workLight.intensity = 30;
+    // someone finally screwed in a bulb; by day the lamps need less so nothing washes out
+    this.gs.interiorBulb.intensity = 2.5 + 3.5 * this.gs.night;
+    this.gs.workLight.intensity = 12 + 18 * this.gs.night;
     let running = 0;
     let bestSoFar = 0;
     for (let i = 0; i < n; i++) {
@@ -902,7 +877,9 @@ export class Game {
     this.labels.clear(); this.nameTags.clear();
     const nextBots = this.lineUp(n);
     for (const b of nextBots) for (const id of b.pack) voiceLines.preload(id);
-    const slide = tween(SLIDE_SECONDS, (k) => F.slide(k), easeInOut);
+    // the sky turns while the crowd walks
+    const from = this.gs.night, to = isNight(n) ? 1 : 0;
+    const slide = tween(SLIDE_SECONDS, (k) => { F.slide(k); if (from !== to) this.setNight(from + (to - from) * k); }, easeInOut);
     const walk = this.crowd.walkOver(nextBots, UNIT_PITCH, SLIDE_SECONDS, makeRNG(`${this.stats.sessionSeed}#${n}:spots`));
     await Promise.all([slide, walk]);
     F.setUnit(n); // re-bases the row: the next unit is now at the origin with its stand-in door hidden

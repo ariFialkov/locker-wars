@@ -101,20 +101,13 @@ export class RaiseAuction {
   private emit(e: RaiseEvent): void { this.events.push(e); }
   private fill(s: string): string { return s.replaceAll('{price}', this.money(this.price)).replaceAll('{ask}', this.money(this.ask)); }
 
-  /** Open the floor with `chip` as the suggested opening bid. */
+  /** Open the floor at this locker's opening bid. */
   start(chip: number): void {
     this.phase = 'opening';
     this.ask = chip; this.askType = bidType(1);
     this.t = 0; this.sinceBid = 0; this.going = 0;
     this.emit({ type: 'open', chip, text: this.fill("Alright folks, here we go! Who'll open it at {ask}? {ask}, {ask} bid, who's got {ask}?") });
     this.nextChantAt = 3;
-  }
-
-  /** The player changed the opening chip before opening. */
-  setOpeningChip(chip: number): void {
-    if (this.phase !== 'opening' || chip === this.ask) return;
-    this.ask = chip;
-    this.sinceBid = Math.min(this.sinceBid, 3); this.going = 0; // choosing a stake buys a little time
   }
 
   /** The player raises (or opens) at `ask`. Returns the bet to place, or null if not allowed now. */

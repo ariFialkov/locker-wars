@@ -5,25 +5,21 @@ import { makeRNG } from '../src/core/rng';
 const memStore = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
 const seeded = (seed: string) => { const r = makeRNG(seed); return () => r.next(); };
 
-describe('practice locker table (documented storage preset)', () => {
-  const t = lockerTable(STORAGE_PRESET.payouts, STORAGE_PRESET.weights, STORAGE_PRESET.rtp);
-  it('has mean exactly R = 0.95 and an empty-locker chance of about 18%', () => {
+describe('practice locker table', () => {
+  const t = lockerTable(STORAGE_PRESET.payouts, STORAGE_PRESET.rtp);
+  it('has mean exactly R = 0.95 and no empty locker', () => {
     expect(t.mean).toBeCloseTo(0.95, 12);
-    expect(t.bands[0].payout).toBe(0);
-    expect(t.bands[0].p).toBeGreaterThan(0.17);
-    expect(t.bands[0].p).toBeLessThan(0.19);
     expect(t.bands.reduce((s, b) => s + b.p, 0)).toBeCloseTo(1, 12);
+    for (let v = 0; v < 1; v += 0.0005) expect(lockerMultiplier(t, v).multiplier).toBeGreaterThanOrEqual(0.17 - 1e-9);
   });
-  it('slopes ±r inside each band with r = 0.1 × the smallest paying gap, so each band keeps its mean', () => {
+  it('slopes ±r inside each band with r = 0.1 × the smallest gap, so each band keeps its mean', () => {
     expect(t.r).toBeCloseTo(0.03, 12);
-    for (const b of t.bands.slice(1)) {
-      const lo = lockerMultiplier(t, b.from + 1e-9).multiplier, hi = lockerMultiplier(t, b.to - 1e-9).multiplier, mid = lockerMultiplier(t, (b.from + b.to) / 2).multiplier;
-      expect(lo).toBeCloseTo(b.payout - t.r, 6);
-      expect(hi).toBeCloseTo(b.payout + t.r, 6);
-      expect(mid).toBeCloseTo(b.payout, 6);
+    for (const b of t.bands) {
+      expect(lockerMultiplier(t, b.from + 1e-9).multiplier).toBeCloseTo(b.payout - t.r, 5);
+      expect(lockerMultiplier(t, b.to - 1e-9).multiplier).toBeCloseTo(b.payout + t.r, 5);
+      expect(lockerMultiplier(t, (b.from + b.to) / 2).multiplier).toBeCloseTo(b.payout, 6);
     }
-    // the curve is monotone: bands never overlap
-    let prev = -1;
+    let prev = -1; // the curve is monotone: bands never overlap
     for (let v = 0; v < 1; v += 0.0005) { const m = lockerMultiplier(t, v).multiplier; expect(m).toBeGreaterThanOrEqual(prev - 1e-12); prev = m; }
   });
   it('reaches 8 to 13 × the opener by the last raise', () => {

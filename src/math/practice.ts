@@ -9,9 +9,9 @@
  * The numbers are the auction engine's documented "storage" preset (written independently
  * from its published description, not copied from its code):
  *  - raise k is OUTBID with probability H_k = 0.6, 0.5, 0.4, 0.3, 0.2, 0, refunding the bid in full;
- *  - otherwise the locker opens: a one-shot draw with mean R = 0.95 × the bid, over listed
- *    multiples 0, 0.5, 0.8, 1.2, 1.5, 2, 3, 5, 7 with fixed relative weights for the paying
- *    multiples and the empty-locker probability solved for the mean (about 18%);
+ *  - otherwise the locker opens: a one-shot draw with mean R = 0.95 × the bid over the multiples
+ *    in stakes.json, with the engine's maximum-entropy odds solved for that mean. Locker Wars
+ *    replaces the preset's list so the lowest multiple is 0.2 and no locker is ever empty;
  *    inside a band the multiplier slopes linearly ±r around the listed multiple,
  *    r = 0.1 × the smallest gap between paying multiples, so each band's mean is exact;
  *  - one uniform decides both: u < H → outbid, else v = (u − H)/(1 − H) picks the locker;
@@ -28,7 +28,6 @@ export interface PracticeParams {
   outbid: number[];
   steps: number[][];
   payouts: number[];
-  weights: number[];
   buyNow: number;
   chips: number[];
 }
@@ -37,31 +36,31 @@ export const STORAGE_PRESET: PracticeParams = {
   rtp: 0.95,
   outbid: [0.6, 0.5, 0.4, 0.3, 0.2, 0],
   steps: [[1], [1, 2], [1, 2], [2, 3], [2, 4]],
-  payouts: [0, 0.5, 0.8, 1.2, 1.5, 2, 3, 5, 7],
-  weights: [0, 30, 24, 16, 11, 8, 4, 1.5, 0.6],
+  payouts: stakes.locker.payouts, // Locker Wars' own list: nothing below 0.2, so no empty lockers
   buyNow: 10,
   chips: stakes.chips, // the engine's own default is $1 to $100; Locker Wars plays $10 to $1,000
 };
 
 interface Band { payout: number; p: number; from: number; to: number }
 
-/** The locker table: band probabilities with the empty band solved so the mean is exactly `rtp`. */
-export function lockerTable(payouts: number[], weights: number[], rtp: number): { bands: Band[]; r: number; mean: number } {
-  const paying = payouts.map((a, i) => ({ a, w: weights[i] })).filter((x) => x.a > 0);
-  const wSum = paying.reduce((s, x) => s + x.w, 0);
-  const payingMean = paying.reduce((s, x) => s + x.w * x.a, 0) / wSum;
-  if (!(payingMean > rtp)) throw new Error('lockerTable: paying multiples cannot reach the target mean');
-  const pEmpty = 1 - rtp / payingMean;
-  const raw = payouts.map((a, i) => ({ payout: a, p: a > 0 ? (1 - pEmpty) * weights[i] / wSum : pEmpty }));
+/**
+ * The locker table: the listed multiples with the maximum-entropy odds p ∝ exp(−λa) whose mean
+ * is exactly `rtp` (λ found by bisection). No multiple is 0, so a won locker always pays something.
+ */
+export function lockerTable(payouts: number[], rtp: number): { bands: Band[]; r: number; mean: number } {
+  const pos = [...payouts].sort((x, y) => x - y);
+  if (!(pos[0] > 0 && pos[0] < rtp && rtp < pos[pos.length - 1])) throw new Error('lockerTable: multiples must be positive and straddle the target mean');
+  const odds = (l: number) => { const w = pos.map((a) => Math.exp(-l * (a - pos[0]))); const t = w.reduce((x, y) => x + y, 0); return w.map((x) => x / t); };
+  const meanOf = (p: number[]) => p.reduce((t, x, i) => t + x * pos[i], 0);
+  let lo = -50, hi = 50; // the mean falls as λ grows
+  for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2; if (meanOf(odds(mid)) > rtp) lo = mid; else hi = mid; }
+  const p = odds((lo + hi) / 2);
   let acc = 0;
-  const bands = raw.map((b) => { const band = { ...b, from: acc, to: acc + b.p }; acc += b.p; return band; });
+  const bands = pos.map((payout, i) => { const band = { payout, p: p[i], from: acc, to: acc + p[i] }; acc += p[i]; return band; });
   bands[bands.length - 1].to = 1;
-  const pos = payouts.filter((a) => a > 0).sort((x, y) => x - y);
   let gap = Infinity;
   for (let i = 1; i < pos.length; i++) gap = Math.min(gap, pos[i] - pos[i - 1]);
-  const r = 0.1 * (Number.isFinite(gap) ? gap : 0);
-  const mean = bands.reduce((s, b) => s + b.p * b.payout, 0);
-  return { bands, r, mean };
+  return { bands, r: 0.1 * gap, mean: meanOf(p) };
 }
 
 /** Multiplier for a uniform v on [0,1): the band v lands in, sloped ±r across the band. */
@@ -70,7 +69,6 @@ export function lockerMultiplier(table: { bands: Band[]; r: number }, v: number)
   let j = bands.findIndex((b) => v < b.to);
   if (j < 0) j = bands.length - 1;
   const b = bands[j];
-  if (b.payout === 0) return { multiplier: 0, band: j };
   const t = b.p > 0 ? Math.min(1, Math.max(0, (v - b.from) / b.p)) : 0.5;
   return { multiplier: b.payout + r * (2 * t - 1), band: j };
 }
@@ -105,7 +103,7 @@ export class PracticeClient implements MathClient {
     private readonly store: Pick<Storage, 'getItem' | 'setItem'> | null = typeof localStorage !== 'undefined' ? localStorage : null,
     startBalance = PRACTICE_START,
   ) {
-    this.table = lockerTable(params.payouts, params.weights, params.rtp);
+    this.table = lockerTable(params.payouts, params.rtp);
     this.reach = reachable(params.steps, params.outbid.length);
     const saved = Number(this.read());
     this.balance = Number.isInteger(saved) && saved >= 0 && this.read() !== null ? saved : startBalance;
@@ -118,7 +116,7 @@ export class PracticeClient implements MathClient {
 
   async open(): Promise<MathSession> {
     const chips = this.params.chips;
-    return { mode: 'practice', balance: this.balance, currency: DEFAULT_CURRENCY, chipLevels: [...chips], defaultBet: chips.includes(stakes.defaultChip) ? stakes.defaultChip : chips[0], buyNowMultiple: this.params.buyNow, stages: this.stages, rtp: this.params.rtp };
+    return { mode: 'practice', balance: this.balance, currency: DEFAULT_CURRENCY, chipLevels: [...chips], defaultBet: chips[0], buyNowMultiple: this.params.buyNow, stages: this.stages, rtp: this.params.rtp };
   }
 
   validBets(betType: string): number[] {

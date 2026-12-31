@@ -20,9 +20,8 @@ const outbid = (bet: number, next: number, bt = 'BID_2'): RaiseResult => ({ roun
 const won = (bet: number, m: number): RaiseResult => ({ roundId: 'y', outcome: 'WON', bet, win: Math.round(bet * m), balance: 0, next: null, locker: { multiplier: m, contents: Math.round(bet * m), band: 3, multiple: 1.2 } });
 
 describe('raise auction (presentation around server results)', () => {
-  it('the player opens at the chosen chip with BID_1', () => {
-    const a = make(); a.start(500);
-    a.setOpeningChip(1000);
+  it('the player opens at the set opening bid with BID_1', () => {
+    const a = make(); a.start(1000);
     expect(a.playerRaise()).toEqual({ amount: 1000, betType: 'BID_1' });
     expect(a.phase).toBe('pending');
     expect(a.playerRaise()).toBeNull(); // no double bets while one is out

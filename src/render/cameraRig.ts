@@ -23,8 +23,8 @@ export class CameraRig {
   /** 0 → 1 while the camera glides in from wherever it was; the spring drives the view once settled. */
   private lookSettle = 1;
   private static readonly REST_PITCH = -0.1;
-  /** +1: A swings the view right and D left (the feel of the earlier build). Set to -1 for the usual FPS turn. */
-  private static readonly KEY_YAW_SIGN = 1;
+  /** Which way the keys turn the view: -1 is the usual first-person turn (A looks left, D looks right). */
+  private static readonly KEY_YAW_SIGN = -1;
   private lookLimits = { yaw: 0.62, pitchMin: -0.42, pitchMax: 0.26, leanMax: 1.05 };
   onInteract: (() => void) | null = null;
   /** Set when the player uses the keyboard to look (so the hint can be retired). */

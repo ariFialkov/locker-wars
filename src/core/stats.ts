@@ -33,8 +33,6 @@ export interface Stats {
   balance: number;
   /** Retired (the old in-game RTP engine's carry); kept so old saves load. */
   debt: number;
-  /** Last opening chip the player used, minor units (0 = none yet). */
-  lastChip: number;
   /** Last auto-bid limit the player set, minor units (0 = none yet). */
   lastMax: number;
   /** Test-credit scale this save was started at (1 = the old $500 start). */
@@ -72,7 +70,6 @@ export function freshStats(seed?: string): Stats {
     round: 0,
     balance: START_BALANCE,
     debt: 0,
-    lastChip: 0,
     lastMax: 0,
     creditScale: 2,
     rounds: 0, won: 0, lost: 0, passed: 0,

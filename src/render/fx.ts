@@ -175,6 +175,9 @@ class DustCloud {
     scene.add(this.mesh);
   }
 
+  /** Unlit sprites, so they are told how bright the scene is. */
+  setAmbient(k: number): void { const u = (this.mesh.material as THREE.ShaderMaterial).uniforms; (u.tint.value as THREE.Color).set(0xd9d2c4).multiplyScalar(k); (u.shade.value as THREE.Color).set(0x8d8476).multiplyScalar(k); }
+
   get count(): number { return this.motes.length; }
 
   /** Spawn one puff (skipped when the pool is full: nothing ever pops out mid-life). */
@@ -265,6 +268,8 @@ export class FX {
 
   coinsAt(p: THREE.Vector3, n = 30): void { this.coins.emit(p, n, 2.6, 1.4, 1.2, 1.5); }
   glitterAt(p: THREE.Vector3, n = 40): void { this.glitter.emit(p, n, 0.6, 1.2, 1.5, 1); }
+
+  setAmbient(k: number): void { this.cloud.setAmbient(k); }
 
   /** Clear any lingering dust smoothly over `seconds`. */
   settleDust(seconds = 0.9): void { this.cloud.settle(seconds); }

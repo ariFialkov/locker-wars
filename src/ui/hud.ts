@@ -31,8 +31,6 @@ export interface AuctionView {
   ask: number;
   high: string | null;
   going: 0 | 1 | 2;
-  /** Opening choices while nobody has bid: [smaller, selected, larger] (null where none). */
-  openers: [number | null, number, number | null];
   buyNow: number | null;
   balance: number;
   walked: boolean;
@@ -43,7 +41,7 @@ export interface AuctionView {
 }
 
 /** The stake choices on the inspection panel. Amounts in dollars. */
-export interface StakesView { opener: number; down: boolean; up: boolean; max: number | null; maxDown: boolean; maxUp: boolean }
+export interface StakesView { opener: number; max: number | null; maxDown: boolean; maxUp: boolean }
 
 export interface MathInfo { mode: 'platform' | 'server' | 'engine' | 'practice'; rtp: number | null; error: string | null }
 
@@ -52,10 +50,8 @@ const cssColor = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
 export class HUD {
   root = document.getElementById('ui')!;
-  onBid: (amount: number) => void = () => {};
+  onBid: () => void = () => {};
   onBuyNow: () => void = () => {};
-  /** Step the opening bid down (-1) or up (+1). */
-  onStake: (dir: -1 | 1) => void = () => {};
   /** Step the auto-bid limit, or 0 to switch it on or off. */
   onMaxBid: (dir: -1 | 0 | 1) => void = () => {};
   onStopAuto: () => void = () => {};
@@ -78,7 +74,7 @@ export class HUD {
   private banner!: HTMLElement; private bannerTitle!: HTMLElement; private bannerSub!: HTMLElement; private bannerBar!: HTMLElement; private bannerBarI!: HTMLElement;
   private auctLine!: HTMLElement;
   private panels: Record<string, HTMLElement> = {};
-  private priceEl!: HTMLElement; private whoEl!: HTMLElement; private bidMain!: HTMLButtonElement; private bidJ1!: HTMLButtonElement; private bidJ2!: HTMLButtonElement; private passBtn!: HTMLButtonElement; private buyBtn!: HTMLButtonElement; private auctSkip!: HTMLButtonElement; private autoRow!: HTMLElement; private skipFloat!: HTMLButtonElement; private rivalsStrip!: HTMLElement;
+  private priceEl!: HTMLElement; private whoEl!: HTMLElement; private bidMain!: HTMLButtonElement; private passBtn!: HTMLButtonElement; private buyBtn!: HTMLButtonElement; private auctSkip!: HTMLButtonElement; private autoRow!: HTMLElement; private skipFloat!: HTMLButtonElement; private osd!: HTMLElement; private rivalsStrip!: HTMLElement;
   private mathInfo: MathInfo = { mode: 'practice', rtp: null, error: null };
   private cardIcon!: HTMLElement; private cardName!: HTMLElement; private cardCond!: HTMLElement; private cardVal!: HTMLElement; private runningEl!: HTMLElement; private paidEl!: HTMLElement; private dots!: HTMLElement;
   private flashBtns: HTMLButtonElement[] = []; private soundBtns: HTMLButtonElement[] = []; private voiceBtns: HTMLButtonElement[] = []; private installBtns: HTMLButtonElement[] = [];
@@ -119,7 +115,7 @@ export class HUD {
       <div class="rail"><span>Inspection</span><em>Look, don't touch</em></div>
       <div class="rivals-strip"></div>
       <div class="stakes">
-        <div class="stake"><span class="t-label">Opening bid</span><div class="stepper"><button class="open-down" aria-label="Lower opening bid">−</button><b class="open-val"></b><button class="open-up" aria-label="Raise opening bid">+</button></div></div>
+        <div class="stake"><span class="t-label">Opening bid</span><b class="open-val"></b></div>
         <div class="stake"><span class="t-label">Auto-bid up to</span><div class="stepper"><button class="max-down" aria-label="Lower auto-bid limit">−</button><button class="max-val" title="Switch auto-bid on or off"></button><button class="max-up" aria-label="Raise auto-bid limit">+</button></div></div>
       </div>
       <div class="row"><button class="btn flash-btn">${icon('flashlight')} Flashlight</button><button class="btn primary ready-btn"><span class="stack">Ready to bid<small>skip the look</small></span>${icon('chevron', 18)}</button></div>
@@ -133,23 +129,19 @@ export class HUD {
     const pa = h(`<div class="panel panel-auction">
       <div class="rail"><span>Live auction</span><em class="rail-lot"></em></div>
       <div class="bid-state"><div class="price">$0</div><div class="who">Opening</div></div>
-      <div class="bid-buttons"><button class="btn jump1" aria-label="Lower opening bid">−</button><button class="btn primary main">Bid</button><button class="btn jump2" aria-label="Raise opening bid">+</button></div>
+      <div class="bid-buttons"><button class="btn primary main">Bid</button></div>
       <div class="auto-row" hidden><span></span><button class="stop-auto">Stop</button></div>
       <div class="row"><button class="btn gold buy" hidden>Buy it now</button><button class="btn danger pass">Pass on this locker</button><button class="btn ghost skip" hidden>Skip ${icon('forward', 16)}</button></div>
       <div class="rivals-strip"></div>
     </div>`);
     this.root.appendChild(pa); this.panels.auction = pa;
     this.priceEl = pa.querySelector('.price')!; this.whoEl = pa.querySelector('.who')!;
-    this.bidMain = pa.querySelector('.main')!; this.bidJ1 = pa.querySelector('.jump1')!; this.bidJ2 = pa.querySelector('.jump2')!; this.passBtn = pa.querySelector('.pass')!; this.buyBtn = pa.querySelector('.buy')!;
+    this.bidMain = pa.querySelector('.main')!; this.passBtn = pa.querySelector('.pass')!; this.buyBtn = pa.querySelector('.buy')!;
     this.rivalsStrip = pa.querySelector('.rivals-strip')!;
     this.auctSkip = pa.querySelector('.skip')!; this.autoRow = pa.querySelector('.auto-row')!;
-    this.bidMain.addEventListener('click', () => this.onBid(Number(this.bidMain.dataset.amount)));
-    this.bidJ1.addEventListener('click', () => this.onStake(-1));
-    this.bidJ2.addEventListener('click', () => this.onStake(1));
+    this.bidMain.addEventListener('click', () => this.onBid());
     this.auctSkip.addEventListener('click', () => this.onSkip());
     pa.querySelector('.stop-auto')!.addEventListener('click', () => this.onStopAuto());
-    pi.querySelector('.open-down')!.addEventListener('click', () => this.onStake(-1));
-    pi.querySelector('.open-up')!.addEventListener('click', () => this.onStake(1));
     pi.querySelector('.max-down')!.addEventListener('click', () => this.onMaxBid(-1));
     pi.querySelector('.max-val')!.addEventListener('click', () => this.onMaxBid(0));
     pi.querySelector('.max-up')!.addEventListener('click', () => this.onMaxBid(1));
@@ -163,7 +155,7 @@ export class HUD {
       <div class="item-card"><div class="icon">${icon('look', 22)}</div><div><div class="name">—</div><div class="cond"></div></div><div class="val"></div></div>
       <div class="running"><span>Locker total</span><div><b>$0</b><span class="paid"></span></div></div>
       <div class="progress-dots"></div>
-      <div class="row"><button class="btn ghost ff">${icon('forward', 18)} Fast-forward</button><button class="btn ghost skip">Skip ${icon('chevron', 16)}</button></div>
+      <div class="row"><button class="btn ghost ff">${icon('forward', 18)} <span>Fast forward</span></button><button class="btn ghost skip">Skip ${icon('chevron', 16)}</button></div>
     </div>`);
     this.root.appendChild(pc); this.panels.count = pc;
     this.cardIcon = pc.querySelector('.icon')!; this.cardName = pc.querySelector('.name')!; this.cardCond = pc.querySelector('.cond')!; this.cardVal = pc.querySelector('.val')!;
@@ -175,6 +167,8 @@ export class HUD {
     this.skipFloat = h(`<button class="btn skip-float" hidden>Skip ${icon('forward', 16)}</button>`) as HTMLButtonElement;
     this.skipFloat.addEventListener('click', () => this.onSkip());
     this.root.appendChild(this.skipFloat);
+    // old-player style readout while the count is sped up
+    this.osd = h('<div class="osd" role="status" hidden></div>'); this.root.appendChild(this.osd);
     // the caption rides just above whichever panel is open
     const ro = new ResizeObserver(() => this.root.style.setProperty('--panel-h', `${Math.max(0, ...Object.values(this.panels).map((p) => p.offsetHeight))}px`));
     for (const p of Object.values(this.panels)) ro.observe(p);
@@ -247,13 +241,19 @@ export class HUD {
     (this.panels.inspect.querySelector('.rivals-strip') as HTMLElement).innerHTML = `<span class="t-label">Against</span>` + html;
   }
 
+  /** Count-up speed readout: 0 normal (hidden), 1 fast forward, 2 double. The button names what the next tap does. */
+  setSpeed(s: 0 | 1 | 2): void {
+    this.osd.hidden = s === 0;
+    this.osd.innerHTML = `<svg viewBox="0 0 ${s * 24} 14" aria-hidden="true">${Array.from({ length: s * 2 }, (_, i) => `<path d="M${i * 12} 0l11 7-11 7z"/>`).join('')}</svg>${s === 2 ? 'Double fast forward' : 'Fast forward'}`;
+    this.panels.count.querySelector('.ff span')!.textContent = ['Fast forward', 'Double speed', 'Normal speed'][s];
+  }
+
   /** Show or hide the free-standing Skip button. */
   setSkip(on: boolean): void { this.skipFloat.hidden = !on; }
 
   setStakes(v: StakesView): void {
     const q = (s: string) => this.panels.inspect.querySelector(s) as HTMLButtonElement;
     q('.open-val').textContent = fmt(v.opener);
-    q('.open-down').disabled = !v.down; q('.open-up').disabled = !v.up;
     q('.max-val').textContent = v.max === null ? 'Off' : fmt(v.max);
     q('.max-val').classList.toggle('on', v.max !== null);
     q('.max-val').setAttribute('aria-pressed', String(v.max !== null));
@@ -274,24 +274,9 @@ export class HUD {
     this.whoEl.textContent = who; this.whoEl.className = cls;
     const canAct = (v.phase === 'opening' || v.phase === 'outbid') && !v.walked;
     const showChoices = v.phase === 'opening' && !v.walked;
-    const [lo, sel, hi] = v.openers;
-    const setBtn = (b: HTMLButtonElement, amount: number | null, html: string, enabled: boolean) => {
-      b.hidden = amount === null; if (amount === null) return;
-      b.innerHTML = html; b.dataset.amount = String(amount); b.disabled = !enabled || amount > v.balance;
-    };
-    if (showChoices) {
-      setBtn(this.bidMain, sel, `Open ${fmt(sel)}`, canAct);
-      for (const [b, sign, to] of [[this.bidJ1, '−', lo], [this.bidJ2, '+', hi]] as const) {
-        b.hidden = false; b.disabled = to === null;
-        b.innerHTML = `<span class="stack">${sign}<small>${to === null ? '&nbsp;' : fmt(to)}</small></span>`;
-      }
-    } else {
-      this.bidJ1.hidden = true; this.bidJ2.hidden = true;
-      const label = v.phase === 'pending' ? 'Bidding…' : v.phase === 'outbid' ? `Raise ${fmt(v.ask)}` : v.high === 'player' ? 'You have it' : 'Sold';
-      setBtn(this.bidMain, v.ask, label, canAct);
-      if (canAct && v.ask > v.balance) this.bidMain.innerHTML = `Can't afford ${fmt(v.ask)}`;
-    }
-    this.bidMain.parentElement!.classList.toggle('solo', !showChoices);
+    const label = showChoices ? 'Open' : v.phase === 'pending' ? 'Bidding…' : v.phase === 'outbid' ? 'Raise' : v.high === 'player' ? 'You have it' : 'Sold';
+    this.bidMain.disabled = !canAct || v.ask > v.balance;
+    this.bidMain.textContent = !canAct ? label : v.ask > v.balance ? `Can't afford ${fmt(v.ask)}` : `${label} ${fmt(v.ask)}`;
     this.buyBtn.hidden = !(showChoices && v.buyNow !== null);
     if (v.buyNow !== null) { this.buyBtn.innerHTML = `<span class="stack">Buy it now<small>${fmt(v.buyNow)}</small></span>`; this.buyBtn.disabled = !canAct || v.buyNow > v.balance; }
     this.autoRow.hidden = v.auto === null;
@@ -456,10 +441,10 @@ export class HUD {
       <p class="goal">Win a locker for less than its contents are worth.</p>
       <ol>
         ${step('Look', `You get 15 seconds at the door. <span class="on-keys">Hold <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or drag to look around. Scroll to lean in.</span><span class="on-touch">Drag to look around. Pinch to lean in.</span> Use the flashlight for dark corners.`)}
-        ${step('Bid', 'Set your opening bid, or pass for free. <em>Buy it now</em> skips the rivals for a set price.')}
+        ${step('Bid', 'Each locker has a set opening bid. Take it, or pass for free. <em>Buy it now</em> skips the rivals for a set price.')}
         ${step('Raise or walk', 'If a rival outbids you, your bid comes back. Raise, or walk away for free. You have about 7 seconds. The higher you go, the less likely you are to be outbid. <em>Auto-bid</em> raises for you, up to a limit you set.')}
         ${step('Win', 'If the rivals fold, you pay your last bid and the locker is yours.')}
-        ${step('Count it up', 'Every item is valued and the total goes to your cash. More than you paid is profit. Some lockers are worth nothing.')}
+        ${step('Count it up', 'Every item is valued and the total goes to your cash. More than you paid is profit. You always get something, but it can be less than you paid.')}
       </ol>
       <p class="fine">Tap <em>Skip</em> to jump to the next part. A locker's value is random. What you see at the door doesn't change it.${rtp !== null ? ` On average, lockers pay back ${Math.round(rtp * 100)}% of their price.` : ''}</p>
       <button class="btn primary got-it">Got it</button>`;

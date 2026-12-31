@@ -16,6 +16,7 @@
 //   node scripts/math-server.mjs ../gnarone-game-math 8790
 // then open the game with ?rgs=http://localhost:8790
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -24,8 +25,9 @@ if (!repo) { console.error('usage: node scripts/math-server.mjs <path-to-gnarone
 const port = Number(portArg ?? process.env.PORT ?? 8790);
 const preset = presetArg ?? 'storage';
 const { createGame } = await import(pathToFileURL(resolve(repo, 'auction-engine/src/rgs.js')).href);
-const game = createGame({ preset });
-const START_BALANCE = Number(process.env.START_BALANCE ?? 50000);
+const { chips } = JSON.parse(readFileSync(new URL('../src/math/stakes.json', import.meta.url), 'utf8'));
+const game = createGame({ preset, levels: chips });
+const START_BALANCE = Number(process.env.START_BALANCE ?? 500000);
 
 const CORS = {
   'Access-Control-Allow-Origin': process.env.ALLOW_ORIGIN ?? '*',

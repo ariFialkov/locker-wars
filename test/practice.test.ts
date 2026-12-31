@@ -39,27 +39,27 @@ describe('practice client: wire format and balance semantics', () => {
     const s = await c.open();
     expect(s.mode).toBe('practice');
     expect(s.balance).toBe(50000);
-    const r = await c.bet(500, 'BID_1');
-    expect(r.balance).toBe(49500);
+    const r = await c.bet(1000, 'BID_1');
+    expect(r.balance).toBe(49000);
     const after = await c.collect(r.roundId);
-    expect(after).toBe(49500 + r.win);
+    expect(after).toBe(49000 + r.win);
     expect(await c.collect(r.roundId)).toBe(after); // collecting twice pays once
   });
 
   it('rejects amounts that are not valid levels, and bets above the balance', async () => {
-    const c = new PracticeClient(STORAGE_PRESET, seeded('b'), memStore(), 1000);
+    const c = new PracticeClient(STORAGE_PRESET, seeded('b'), memStore(), 5000);
     await expect(c.bet(700, 'BID_1')).rejects.toThrow(/Invalid bet amount/);
-    await expect(c.bet(2500, 'BID_1')).rejects.toThrow(/insufficient/);
+    await expect(c.bet(7500, 'BID_1')).rejects.toThrow(/insufficient/);
     await expect(c.bet(500, 'BID_9')).rejects.toThrow();
   });
 
   it('an outbid refunds the bid in full and names the next raise on the ladder', async () => {
     const c = new PracticeClient(STORAGE_PRESET, () => 0.1, memStore(), 1e9); // u = 0.1 < H_1 = 0.6
-    const r = await c.bet(500, 'BID_1');
+    const r = await c.bet(1000, 'BID_1');
     expect(r.outcome).toBe('OUTBID');
-    expect(r.win).toBe(500);
+    expect(r.win).toBe(1000);
     expect(r.locker).toBeNull();
-    expect(r.next).toEqual({ betType: 'BID_2', bid: 1000, increment: 500, multiple: 2 });
+    expect(r.next).toEqual({ betType: 'BID_2', bid: 2000, increment: 1000, multiple: 2 });
     expect(c.validBets('BID_2')).toContain(r.next!.bid);
   });
 
@@ -69,7 +69,7 @@ describe('practice client: wire format and balance semantics', () => {
       let k = 0;
       // force outbids for the first stages to reach the top
       const c = new PracticeClient(STORAGE_PRESET, () => (k < 5 ? 0 : rng.next()), memStore(), 1e9);
-      let bet = { amount: STORAGE_PRESET.chips[trial % 7], betType: 'BID_1' };
+      let bet = { amount: STORAGE_PRESET.chips[trial % STORAGE_PRESET.chips.length], betType: 'BID_1' };
       let r = await c.bet(bet.amount, bet.betType);
       while (r.outcome === 'OUTBID') {
         await c.collect(r.roundId);
@@ -105,16 +105,16 @@ describe('practice client: wire format and balance semantics', () => {
   it('buy now costs 10 × the opener and opens the locker straight away', async () => {
     const c = new PracticeClient(STORAGE_PRESET, seeded('buy'), memStore(), 1e9);
     expect(c.validBets('BUY_NOW')).toEqual(STORAGE_PRESET.chips.map((x) => x * 10));
-    const r = await c.bet(5000, 'BUY_NOW');
+    const r = await c.bet(10000, 'BUY_NOW');
     expect(r.outcome).toBe('BOUGHT');
     expect(r.locker!.contents).toBe(r.win);
-    expect(r.win).toBe(Math.round(5000 * r.locker!.multiplier));
+    expect(r.win).toBe(Math.round(10000 * r.locker!.multiplier));
   });
 
   it('keeps play credits across reloads', async () => {
     const store = memStore();
     const a = new PracticeClient(STORAGE_PRESET, () => 0.1, store, 50000);
-    const r = await a.bet(200, 'BID_1');
+    const r = await a.bet(1000, 'BID_1');
     await a.collect(r.roundId);
     const b = new PracticeClient(STORAGE_PRESET, () => 0.1, store, 50000);
     expect((await b.open()).balance).toBe(50000);

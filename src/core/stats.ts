@@ -35,6 +35,10 @@ export interface Stats {
   debt: number;
   /** Last opening chip the player used, minor units (0 = none yet). */
   lastChip: number;
+  /** Last auto-bid limit the player set, minor units (0 = none yet). */
+  lastMax: number;
+  /** Test-credit scale this save was started at (1 = the old $500 start). */
+  creditScale: number;
   rounds: number;
   won: number;
   lost: number;
@@ -69,6 +73,8 @@ export function freshStats(seed?: string): Stats {
     balance: START_BALANCE,
     debt: 0,
     lastChip: 0,
+    lastMax: 0,
+    creditScale: 2,
     rounds: 0, won: 0, lost: 0, passed: 0,
     totalSpent: 0, totalEarned: 0,
     bestProfit: 0, worstLoss: 0, bestLockerValue: 0, bestMultiplier: 0,
@@ -85,6 +91,8 @@ export function loadStats(): Stats {
     if (!raw) return freshStats();
     const s = JSON.parse(raw) as Stats;
     if (s.version !== 1) return freshStats();
+    // saves from before the higher stakes started with $500: bring their test credits up to the new start
+    if ((s.creditScale ?? 1) < 2) { s.balance += START_BALANCE - 500; s.creditScale = 2; }
     return { ...freshStats(s.sessionSeed), ...s, settings: { ...freshStats().settings, ...(s.settings ?? {}) } };
   } catch {
     return freshStats();
@@ -105,6 +113,9 @@ export function resetStats(): Stats {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* ignore */ }
   return s;
 }
+
+/** Won minus paid over every locker bought (independent of starting credits and top-ups). */
+export const netProfit = (s: Stats): number => Math.round((s.totalEarned - s.totalSpent) * 100) / 100;
 
 export function realizedRTP(s: Stats): number | null {
   return s.totalSpent > 0 ? s.totalEarned / s.totalSpent : null;

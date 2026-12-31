@@ -86,6 +86,8 @@ export class RaiseAuction {
   private bidAt = 0;
   /** The player walked away (or passed): the crowd wraps it up faster. */
   walked = false;
+  /** Skip: run the waiting between bids quickly. */
+  hurry = false;
 
   constructor(cfg: RaiseConfig) {
     this.rng = cfg.rng; this.bots = cfg.bots; this.money = cfg.money;
@@ -109,7 +111,11 @@ export class RaiseAuction {
   }
 
   /** The player changed the opening chip before opening. */
-  setOpeningChip(chip: number): void { if (this.phase === 'opening') this.ask = chip; }
+  setOpeningChip(chip: number): void {
+    if (this.phase !== 'opening' || chip === this.ask) return;
+    this.ask = chip;
+    this.sinceBid = Math.min(this.sinceBid, 3); this.going = 0; // choosing a stake buys a little time
+  }
 
   /** The player raises (or opens) at `ask`. Returns the bet to place, or null if not allowed now. */
   playerRaise(): { amount: number; betType: string } | null {
@@ -208,7 +214,7 @@ export class RaiseAuction {
 
   update(dtRaw: number): void {
     if (this.phase === 'idle' || this.phase === 'sold') return;
-    const dt = dtRaw * (this.walked ? 2.2 : 1);
+    const dt = dtRaw * (this.hurry ? 14 : this.walked ? 2.2 : 1);
     this.t += dt; this.sinceBid += dt;
     if (this.staged && this.t >= this.staged.at) { const s = this.staged; this.staged = null; s.run(); return; }
     if (this.phase === 'pending') {

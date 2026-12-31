@@ -19,6 +19,8 @@
  *    1 · 1,2 · 1,2 · 2,3 · 2,4, so the next raise is opener × (multiple + step);
  *  - BUY_NOW costs 10 × the opener and opens the same locker shape with mean 0.95 × the price.
  */
+import stakes from './stakes.json';
+import { START_BALANCE } from '../core/config';
 import { BUY_NOW, DEFAULT_CURRENCY, bidType, stageOf, type MathClient, type MathSession, type RaiseResult, type LockerDraw } from './types';
 
 export interface PracticeParams {
@@ -38,7 +40,7 @@ export const STORAGE_PRESET: PracticeParams = {
   payouts: [0, 0.5, 0.8, 1.2, 1.5, 2, 3, 5, 7],
   weights: [0, 30, 24, 16, 11, 8, 4, 1.5, 0.6],
   buyNow: 10,
-  chips: [100, 200, 500, 1000, 2500, 5000, 10000],
+  chips: stakes.chips, // the engine's own default is $1 to $100; Locker Wars plays $10 to $1,000
 };
 
 interface Band { payout: number; p: number; from: number; to: number }
@@ -80,8 +82,8 @@ export function reachable(steps: number[][], stages: number): number[][] {
   return reach;
 }
 
-const BALANCE_KEY = 'locker-wars:practice-balance';
-export const PRACTICE_START = 50000; // $500 of play credits
+const BALANCE_KEY = 'locker-wars:practice-balance:v2';
+export const PRACTICE_START = START_BALANCE * 100;
 
 function cryptoUniform(): number {
   const a = new Uint32Array(1);
@@ -116,7 +118,7 @@ export class PracticeClient implements MathClient {
 
   async open(): Promise<MathSession> {
     const chips = this.params.chips;
-    return { mode: 'practice', balance: this.balance, currency: DEFAULT_CURRENCY, chipLevels: [...chips], defaultBet: chips[Math.min(2, chips.length - 1)], buyNowMultiple: this.params.buyNow, stages: this.stages, rtp: this.params.rtp };
+    return { mode: 'practice', balance: this.balance, currency: DEFAULT_CURRENCY, chipLevels: [...chips], defaultBet: chips.includes(stakes.defaultChip) ? stakes.defaultChip : chips[0], buyNowMultiple: this.params.buyNow, stages: this.stages, rtp: this.params.rtp };
   }
 
   validBets(betType: string): number[] {

@@ -361,6 +361,18 @@ export function settleExact(res: Resolution, target: number): Resolution {
   return { appraisals: res.appraisals, total, error: total - targetC / 100 };
 }
 
+/**
+ * Appraise a locker bought for `paid`, landing on `target` to the cent. The item bank is priced
+ * for an ordinary locker; at higher stakes every value scales up together, so a $2,000 locker
+ * reads as better stuff throughout rather than $5 sofas around one $1,900 box.
+ */
+export function appraiseLocker(locker: Locker, target: number, paid: number, rng: RNG): Resolution & { scale: number } {
+  const scale = Math.max(1, paid / Math.max(1, locker.apparentValue * 0.65));
+  const res = resolveLocker(locker, target / scale, rng);
+  if (scale > 1) for (const a of res.appraisals) { a.value = niceValue(a.value * scale); a.baseValue = niceValue(a.baseValue * scale); }
+  return { ...settleExact(res, target), scale };
+}
+
 function chooseHiddenDef(rng: RNG, slot: PlacedItem, amount: number, usedIds: Set<string>, isLast: boolean): ItemDef {
   const { kind, size } = slot.cover!;
   const fits = (d: ItemDef) => d.size === size && coversFor(d).includes(kind);

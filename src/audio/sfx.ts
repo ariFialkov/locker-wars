@@ -8,6 +8,8 @@ class SFX {
   private noiseBuf: AudioBuffer | null = null;
   private murmur: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   enabled = true;
+  /** Drops new effects while a phase is being skipped, so they don't all fire at once. */
+  hushed = false;
 
   /** Must be called from a user gesture on iOS. */
   unlock(): void {
@@ -38,7 +40,7 @@ class SFX {
   /** The shared context and master bus, for recorded voice lines (null until unlocked). */
   audio(): { ctx: AudioContext; out: GainNode } | null { return this.ctx && this.master ? { ctx: this.ctx, out: this.master } : null; }
   private ok(): { ctx: AudioContext; master: GainNode; noiseBuf: AudioBuffer } | null {
-    return this.ctx && this.master && this.noiseBuf && this.enabled ? { ctx: this.ctx, master: this.master, noiseBuf: this.noiseBuf } : null;
+    return this.ctx && this.master && this.noiseBuf && this.enabled && !this.hushed ? { ctx: this.ctx, master: this.master, noiseBuf: this.noiseBuf } : null;
   }
 
   private noise(dur: number, opts: { type?: BiquadFilterType; freq?: number; q?: number; gain?: number; attack?: number; decay?: number; freqEnd?: number } = {}): void {

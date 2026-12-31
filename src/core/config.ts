@@ -7,5 +7,5 @@ export const VALUE_SCALE = 0.02;
 /** Convert an authored street-dollar amount to game dollars. */
 export const g = (streetDollars: number): number => streetDollars * VALUE_SCALE;
 
-export const START_BALANCE = 500;
-export const BAILOUT_AMOUNT = 100;
+export const START_BALANCE = 5000;
+export const BAILOUT_AMOUNT = 1000;

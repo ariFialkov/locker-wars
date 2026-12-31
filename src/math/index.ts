@@ -11,7 +11,7 @@
  * A half-configured platform is an error, never a silent fallback: real-money play must not
  * end up rolling in the browser.
  */
-import { PracticeClient } from './practice';
+import { PracticeClient, PRACTICE_START } from './practice';
 import { EngineClient, ENGINE_URL } from './engine';
 import { HttpRgsClient } from './server';
 import { RollerzClient, type RollerzConfig } from './rollerz';
@@ -71,7 +71,7 @@ export function resolveMathConfig(env: MathEnv, search: string): { mode: 'practi
 export function createMathClient(env: MathEnv = import.meta.env as MathEnv, search = typeof location !== 'undefined' ? location.search : '', opts: { practiceStart?: number } = {}): MathClient {
   const r = resolveMathConfig(env, search);
   if (r.mode === 'platform') return new RollerzClient(r.cfg);
-  if (r.mode === 'engine') return new EngineClient(r.url, 'storage', opts.practiceStart ?? 50000);
+  if (r.mode === 'engine') return new EngineClient(r.url, 'storage', opts.practiceStart ?? PRACTICE_START);
   if (r.mode === 'server') return new HttpRgsClient(r.url);
   return new PracticeClient(undefined, undefined, undefined, opts.practiceStart);
 }

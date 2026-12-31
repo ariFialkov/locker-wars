@@ -142,8 +142,31 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--orange); ou
 .hint kbd { display: inline-block; min-width: 15px; padding: 0 3px; margin: 0 1px; border: 1px solid rgba(255,255,255,.22); border-bottom-width: 2px; border-radius: 3px; font: 600 10px/15px var(--font-head, inherit); color: var(--text, #eee); text-align: center; }
 .hint .hint-touch { display: none; }
 @media (pointer: coarse) { .hint .hint-touch { display: inline; } .hint .hint-keys { display: none; } }
-.auct-line { position: absolute; left: 50%; bottom: calc(206px + var(--sab)); transform: translateX(-50%); width: min(92vw, 520px); text-align: center; font: 700 15px/1.25 var(--display); letter-spacing: .03em; color: var(--brass); text-shadow: 0 1px 8px #000; pointer-events: none; opacity: 0; transition: opacity .2s; }
+.auct-line { position: absolute; left: 50%; bottom: calc(max(190px, var(--panel-h, 0px) + 22px) + var(--sab)); transform: translateX(-50%); width: min(92vw, 520px); text-align: center; font: 700 15px/1.25 var(--display); letter-spacing: .03em; color: var(--brass); text-shadow: 0 1px 8px #000; pointer-events: none; opacity: 0; transition: opacity .2s; }
 .auct-line.show { opacity: 1; }
+
+.skip-float { position: absolute; right: calc(16px + var(--sar, 0px)); bottom: calc(16px + var(--sab)); min-height: 44px; padding: 8px 16px 11px; font-size: 15px; }
+.skip-float[hidden] { display: none; }
+.btn.skip { flex: 0 1 auto; min-width: 104px; }
+.btn.ghost.skip { background: rgba(0,0,0,.25); }
+
+/* stakes: opening bid and auto-bid limit */
+.stakes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stake { padding: 8px 8px 8px 10px; background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 1px var(--edge); }
+.stake .t-label { display: block; margin-bottom: 6px; font-size: 11px; letter-spacing: .12em; white-space: nowrap; }
+.stepper { display: grid; grid-template-columns: 40px 1fr 40px; align-items: stretch; height: 40px; }
+.stepper button { padding: 0; font: 700 22px/1 var(--display); color: var(--text); background: var(--steel-3); box-shadow: inset 0 0 0 1px var(--edge); touch-action: manipulation; }
+.stepper button:hover:not(:disabled) { background: #3f3529; }
+.stepper button:disabled { opacity: .35; }
+.stepper b, .stepper .max-val { display: flex; align-items: center; justify-content: center; font: 800 21px/1 var(--display); font-variant-numeric: tabular-nums; color: var(--cream); background: none; box-shadow: none; }
+.stepper .max-val { color: var(--muted); }
+.stepper .max-val.on { color: var(--brass); }
+/* wide enough: label and stepper share a line, so the panel covers less of the locker */
+@media (min-width: 600px) { .stake { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; } .stake .t-label { margin: 0; } .stepper { flex: 1; height: 36px; grid-template-columns: 34px 1fr 34px; } }
+.auto-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 6px 12px; font: 600 14px/1 var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 1px var(--brass); }
+.auto-row[hidden] { display: none; }
+.auto-row b { color: var(--brass); font-weight: 700; }
+.auto-row button { min-height: 34px; padding: 0 14px; font: 700 13px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--text); background: var(--steel-3); box-shadow: inset 0 0 0 1px var(--edge); }
 
 /* auction panel */
 .bid-state { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 2px 0; }
@@ -153,7 +176,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--orange); ou
 .bid-state .who.you { background: var(--info); color: var(--ink); }
 .bid-state .who.going { background: var(--bad); color: #fff; animation: flash .4s ease-in-out infinite alternate; }
 @keyframes bump { 0% { transform: scale(1.15) } 100% { transform: scale(1) } }
-.bid-buttons { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; }
+.bid-buttons { display: grid; grid-template-columns: 1fr 2.4fr 1fr; gap: 8px; }
 .bid-buttons .btn { padding: 8px 6px 11px; font-size: 16px; }
 .bid-buttons .btn.main { font-size: 20px; }
 .bid-buttons.solo { grid-template-columns: 1fr; }
@@ -350,5 +373,5 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--orange); ou
 /* phones: a column down the right edge, so the buttons never cover the logo */
 @media (max-width: 480px) { .menu-foot { flex-direction: column; } .menu-logo { align-self: start; } }
 @media (max-width: 420px) { .kpis { gap: 6px; } .kpi b { font-size: 18px; } .bar { grid-template-columns: 100px 1fr 60px; } .bid-state .price { font-size: 34px; } }
-@media (max-height: 520px) and (orientation: landscape) { .banner { top: calc(6px + var(--sat)); } .banner-title { font-size: 18px; } .topbar { right: auto; gap: 6px; } .panel { width: min(60vw, 520px); left: auto; right: 12px; transform: none; } .auct-line { bottom: calc(150px + var(--sab)); } }
+@media (max-height: 520px) and (orientation: landscape) { .banner { top: calc(6px + var(--sat)); } .banner-title { font-size: 18px; } .topbar { right: auto; gap: 6px; } .panel { width: min(60vw, 520px); left: auto; right: 12px; transform: none; } .auct-line { display: none; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
